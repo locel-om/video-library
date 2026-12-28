@@ -1,0 +1,40 @@
+name: Make review sheets
+
+on:
+  workflow_dispatch:
+    inputs:
+      select:
+        description: "unclassified, or path to queue JSON in repo"
+        required: true
+      out:
+        description: "Output folder under review/"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sheets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Pillow
+        run: pip install pillow
+      - name: Build sheets
+        env:
+          SELECT: ${{ inputs.select }}
+          OUT: ${{ inputs.out }}
+        run: python3 tools/make_sheets.py "$SELECT" "review/$OUT"
+      - name: Commit sheets
+        env:
+          OUT: ${{ inputs.out }}
+        run: |
+          git config user.name "Pally"
+          git config user.email "pally@users.noreply.github.com"
+          git add "review/$OUT"
+          git commit -m "Review sheets $OUT" || echo "no changes"
+          git push
