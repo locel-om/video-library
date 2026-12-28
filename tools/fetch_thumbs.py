@@ -64,6 +64,8 @@ def fetch_item(item):
         return ("skip", item_id, "")
     if item.get("platform") != "instagram":
         return ("skip", item_id, "")
+    if not item_id or not item.get("thumb"):
+        return ("skip", item_id or "", "")
     url = item["url"]
     img_url = None
     last_err = ""

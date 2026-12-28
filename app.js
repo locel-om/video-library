@@ -296,9 +296,9 @@
     var phName = r.author || title;
     var sel = !!state.selected[r.id];
     return '<article class="card' + (w ? ' watched' : '') + (sel ? ' selected' : '') + '" data-id="' + esc(r.id) + '">' +
-      '<div class="thumb" data-cat="' + esc(r.catName) + '">' +
+      '<div class="thumb' + (r.thumb ? '' : ' noimg') + '" data-cat="' + esc(r.catName) + '">' +
         '<span class="select-box"></span>' +
-        '<img loading="lazy" src="' + esc(r.thumb) + '" alt="' + esc(title) + '" onerror="this.parentNode.classList.add(\'noimg\')">' +
+        (r.thumb ? '<img loading="lazy" src="' + esc(r.thumb) + '" alt="' + esc(title) + '" onerror="this.parentNode.classList.add(\'noimg\')">' : '') +
         '<div class="ph"><div class="ph-icon">' + catEmoji(r.catName) + '</div><div class="ph-name">' + esc(phName) + '</div></div>' +
         '<span class="num">#' + r.n + '</span>' +
         (typeLabel ? '<span class="type">' + typeLabel + '</span>' : '') +
