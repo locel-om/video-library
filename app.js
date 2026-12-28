@@ -310,7 +310,7 @@
         (r.desc ? '<p class="card-desc">' + esc(r.desc) + '</p>' : '') +
         '<div class="card-foot">' +
           '<span class="author">' + esc(r.author || "") + '</span>' +
-          '<a class="open-link" href="' + esc(r.url) + '" target="_blank" rel="noopener">افتح ↗</a>' +
+          (r.url ? '<a class="open-link" href="' + esc(r.url) + '" target="_blank" rel="noopener">افتح ↗</a>' : '<span class="open-link nolink">من غير لينك</span>') +
           '<button class="watch-btn" type="button" data-toggle="' + esc(r.id) + '">' + (w ? 'اتفرجت ✓' : 'اتفرجت') + '</button>' +
         '</div>' +
       '</div>' +
@@ -382,7 +382,7 @@
         '<div class="stat-row">' +
           '<span class="stat"><b>' + readyCats.length + '</b> فئة</span>' +
           '<span class="stat"><b>' + totalItems() + '</b> فيديو</span>' +
-          '<span class="stat"><b>' + BASE.total_classified + '</b> فيديو مصنّف من إنستجرام</span>' +
+          '<span class="stat"><b>' + BASE.total_classified + '</b> فيديو في المكتبة</span>' +
         '</div>' +
       '</section>' +
       ((moves || dels) ? '<div class="edits-box">' +
