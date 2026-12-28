@@ -13,12 +13,16 @@
 <header class="topbar">
   <div class="wrap topbar-in">
     <a class="brand" href="#/">مكتبة الفيديوهات</a>
-    <span class="brand-sub">محفوظاتك من إنستجرام</span>
+    <form class="top-search" id="topSearchForm" autocomplete="off">
+      <input id="topSearch" type="search" placeholder="ابحث في كل الفئات...">
+    </form>
   </div>
 </header>
 <main id="app" class="wrap"></main>
+<div id="actionBar" class="action-bar" hidden></div>
+<div id="modalRoot"></div>
 <footer class="footer wrap">
-  <span>النسخة الأولى · فئتين كاملين من 3,540 فيديو مصنّف</span>
+  <span id="footNote">مكتبة الفيديوهات · إنستجرام 3,540 فيديو في 49 فئة</span>
 </footer>
 <script src="data.js"></script>
 <script src="app.js"></script>
