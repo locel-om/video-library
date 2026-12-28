@@ -58,14 +58,14 @@ def page_thumb(shortcode):
 
 
 def fetch_item(item):
-    item_id = item["id"]
+    item_id = item.get("id") or ""
+    if not item_id or not item.get("thumb"):
+        return ("skip", item_id, "")
     out = os.path.join(THUMBS, item_id + ".jpg")
     if os.path.exists(out) and os.path.getsize(out) > 400:
         return ("skip", item_id, "")
-    if item.get("platform") != "instagram":
+    if item.get("platform", "instagram") != "instagram":
         return ("skip", item_id, "")
-    if not item_id or not item.get("thumb"):
-        return ("skip", item_id or "", "")
     url = item["url"]
     img_url = None
     last_err = ""
@@ -89,6 +89,8 @@ def fetch_item(item):
             last_err = last_err or ("page %s" % e)
     if not img_url:
         return ("fail", item_id, last_err or "no thumbnail url")
+    raw = b""
+    ctype = ""
     for attempt in range(2):
         try:
             raw, ctype = http_get(img_url)
@@ -97,8 +99,6 @@ def fetch_item(item):
             last_err = "download %s" % e
             raw = b""
             time.sleep(1 + attempt * 2)
-    else:
-        raw = b""
     if not raw or len(raw) < 400 or (ctype and not ctype.startswith("image")):
         return ("fail", item_id, last_err or "bad image")
     if raw[:3] != b"\xff\xd8\xff" and raw[:8] != b"\x89PNG\r\n\x1a\n" and raw[:4] != b"RIFF":
@@ -139,6 +139,8 @@ def main():
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else 100000
     todo = []
     for it in items:
+        if not it.get("id") or not it.get("thumb"):
+            continue
         if it["id"] in fails:
             continue
         out = os.path.join(THUMBS, it["id"] + ".jpg")
@@ -147,7 +149,7 @@ def main():
         todo.append(it)
     if len(todo) > limit:
         todo = todo[:limit]
-    print("todo: %d (known failures skipped: %d)" % (len(todo), len(fails)))
+    print("todo: %d (known failures skipped: %d)" % (len(todo), len(fails)), flush=True)
 
     ok = fail = 0
     chunk = 0
