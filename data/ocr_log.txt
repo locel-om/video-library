@@ -49,3 +49,4 @@ chunk 800 done in 67s
 chunk 900 done in 76s
 chunk 1000 done in 85s
 chunk 1100 done in 94s
+chunk 1200 done in 102s
