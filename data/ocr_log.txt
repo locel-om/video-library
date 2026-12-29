@@ -1,4 +1,3 @@
-DWM8rDQDSya.jpg 0.3s
 DWER7vqCrdV.jpg 0.3s
 DWE95JzDch-.jpg 0.2s
 DWJ9i5kCjva.jpg 0.5s
@@ -78,3 +77,4 @@ chunk 4300 done in 451s
 chunk 4400 done in 466s
 chunk 4500 done in 479s
 chunk 4600 done in 498s
+chunk 4700 done in 513s
