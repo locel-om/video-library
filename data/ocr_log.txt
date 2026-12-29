@@ -1,4 +1,3 @@
-DURkIk6DHDh.jpg 0.3s
 DUbWprWCqeK.jpg 0.1s
 DVYSdRQCmZf.jpg 0.2s
 DVdiu8vimkc.jpg 0.2s
@@ -78,3 +77,4 @@ chunk 6400 done in 792s
 chunk 6500 done in 807s
 chunk 6600 done in 824s
 chunk 6700 done in 848s
+chunk 6800 done in 863s
