@@ -4,11 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       select:
-        description: "unclassified, or path to queue JSON in repo"
+        description: "unclassified, cat:<name>, cat:<name>:<platform>, ns:1,2,3 or path to queue JSON"
         required: true
       out:
         description: "Output folder under review/"
         required: true
+      grid:
+        description: "Grid columns (default 3)"
+        required: false
+        default: "3"
+      cell_w:
+        description: "Cell width px (default 340)"
+        required: false
+        default: "340"
 
 permissions:
   contents: write
@@ -16,18 +24,20 @@ permissions:
 jobs:
   sheets:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install Pillow
-        run: pip install pillow
+        run: pip install -q pillow
       - name: Build sheets
         env:
           SELECT: ${{ inputs.select }}
           OUT: ${{ inputs.out }}
+          GRID: ${{ inputs.grid }}
+          CELL_W: ${{ inputs.cell_w }}
         run: python3 tools/make_sheets.py "$SELECT" "review/$OUT"
       - name: Commit sheets
         env:
