@@ -1,0 +1,36 @@
+name: OCR thumbnails
+
+on:
+  workflow_dispatch:
+    inputs:
+      select_ns:
+        description: "Comma separated item numbers (empty = all)"
+        required: false
+        default: ""
+      force:
+        description: "1 to redo items already OCR'd"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write
+
+jobs:
+  ocr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install tesseract and Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng
+          pip install -q pillow
+      - name: Run OCR
+        env:
+          SELECT_NS: ${{ inputs.select_ns }}
+          FORCE: ${{ inputs.force }}
+        run: python3 tools/ocr_thumbs.py
