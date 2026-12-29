@@ -1,4 +1,3 @@
-todo 7243 already 12
 DWwN950BNG9.jpg 0.3s
 DXMfMQMjNzO.jpg 0.3s
 DWpFmfSjPKE.jpg 0.3s
@@ -78,3 +77,4 @@ chunk 3700 done in 349s
 chunk 3800 done in 367s
 chunk 3900 done in 381s
 chunk 4000 done in 404s
+chunk 4100 done in 421s
