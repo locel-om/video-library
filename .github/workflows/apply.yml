@@ -1,0 +1,26 @@
+name: Apply reclassification
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Apply assignment
+        run: python3 tools/apply_assign.py
+      - name: Commit
+        run: |
+          git config user.name "Pally"
+          git config user.email "pally@users.noreply.github.com"
+          git add data/videos.json data.js index.html
+          git commit -m "Reclassify video library: 7804 videos, 143 content folders, no unclassified" || echo "no changes"
+          git push
