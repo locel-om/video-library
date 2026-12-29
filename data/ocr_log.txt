@@ -1,4 +1,3 @@
-DV1MtyJDbDJ.jpg 0.2s
 DVw20sBAnJH.jpg 0.1s
 DVwIkW6Ddn6.jpg 0.1s
 DVumWKOAjN1.jpg 0.1s
@@ -78,3 +77,4 @@ chunk 5600 done in 656s
 chunk 5700 done in 669s
 chunk 5800 done in 686s
 chunk 5900 done in 701s
+chunk 6000 done in 716s
