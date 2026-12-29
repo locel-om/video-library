@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""OCR every thumbnail so each video can be judged from the text written on its own image."""
-import json, os, subprocess, sys, time
+"""OCR every thumbnail so each video can be judged from the text written on its own image.
+Reads data/videos.json, writes data/ocr.json (n -> text). Commits in chunks.
+Env: SELECT_NS (comma list of n), FORCE=1, CHUNK=100."""
+import json, os, subprocess, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageOps
 
-CHUNK = int(os.environ.get('CHUNK', '400'))
+CHUNK = int(os.environ.get('CHUNK', '100'))
 OUT = 'data/ocr.json'
 
 
@@ -17,13 +19,10 @@ def git_commit(msg):
         subprocess.run(['git', 'push'], check=False)
 
 
-def run_tess(img, psm):
-    import io
-    buf = io.BytesIO()
-    img.save(buf, format='PNG')
+def run_tess(path, psm):
     try:
-        r = subprocess.run(['tesseract', '-', 'stdout', '-l', 'ara+eng', '--psm', str(psm)],
-                           input=buf.getvalue(), capture_output=True, timeout=25)
+        r = subprocess.run(['tesseract', path, 'stdout', '-l', 'ara+eng', '--psm', str(psm)],
+                           capture_output=True, timeout=8)
         return r.stdout.decode('utf-8', 'ignore')
     except Exception:
         return ''
@@ -35,15 +34,24 @@ def ocr_one(path):
     except Exception:
         return ''
     w, h = im.size
-    if w < 480 and w > 0:
+    if w and w < 480:
         f = 480.0 / w
         im = im.resize((int(w * f), int(h * f)))
     g = ImageOps.autocontrast(im.convert('L'))
-    txt = run_tess(g, 11)
-    if len(txt.strip()) < 12:
-        txt2 = run_tess(g, 6)
-        if len(txt2.strip()) > len(txt.strip()):
-            txt = txt2
+    fd, tmp = tempfile.mkstemp(suffix='.png')
+    os.close(fd)
+    try:
+        g.save(tmp)
+        txt = run_tess(tmp, 11)
+        if len(txt.strip()) < 12:
+            txt2 = run_tess(tmp, 6)
+            if len(txt2.strip()) > len(txt.strip()):
+                txt = txt2
+    finally:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
     return txt.strip()
 
 
@@ -73,7 +81,7 @@ def main():
     print('todo', len(todo), 'already', len(ocr), flush=True)
     t0 = time.time()
     done = 0
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=8) as ex:
         for i in range(0, len(todo), CHUNK):
             chunk = todo[i:i + CHUNK]
             res = list(ex.map(lambda p: (p[0], ocr_one(p[1])), chunk))
@@ -82,7 +90,7 @@ def main():
             json.dump(ocr, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
             done += len(chunk)
             print('done', done, '/', len(todo), 'in', round(time.time() - t0), 's', flush=True)
-            git_commit('OCR thumbnails: %d items (batch %d)' % (len(ocr), i // CHUNK + 1))
+            git_commit('OCR thumbnails: %d items' % len(ocr))
     json.dump(ocr, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('finished', len(ocr), flush=True)
 
