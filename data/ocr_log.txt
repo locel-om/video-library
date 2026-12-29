@@ -1,4 +1,3 @@
-DTqP3ENCgws.jpg 0.1s
 DV2-Fuiiupg.jpg 0.3s
 DVUYcYQjXkQ.jpg 0.2s
 DV9l4tHDTON.jpg 0.4s
@@ -78,3 +77,4 @@ chunk 5100 done in 580s
 chunk 5200 done in 596s
 chunk 5300 done in 611s
 chunk 5400 done in 627s
+chunk 5500 done in 642s
