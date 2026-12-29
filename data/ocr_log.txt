@@ -1,4 +1,3 @@
-DVdiu8vimkc.jpg 0.2s
 DVQ8dcglIlV.jpg 0.2s
 DUE191IiCh1.jpg 0.3s
 DUvsTIMCBum.jpg 0.2s
@@ -78,3 +77,4 @@ chunk 6700 done in 848s
 chunk 6800 done in 863s
 chunk 6900 done in 876s
 chunk 7000 done in 890s
+chunk 7100 done in 907s
