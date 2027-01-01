@@ -23,7 +23,20 @@
 
   var model = null;
   var state = { selectMode:false, selected:{}, view:"home", catId:null, q:"",
-                filter:"all", sub:"all", searchText:"", platform:"all" };
+                filter:"all", sub:"all", searchText:"", platform:"all", catPlatform:"all" };
+
+  var PLATFORMS = {};
+  (BASE.sources || []).forEach(function(s){ PLATFORMS[s.id] = s; });
+  var PREFIX_TO_PLATFORM = {};
+  BASE.categories.forEach(function(c){
+    if (c.id && c.id.indexOf(":") > 0 && c.platform){
+      PREFIX_TO_PLATFORM[c.id.slice(0, c.id.indexOf(":"))] = c.platform;
+    }
+  });
+  function platName(id){
+    return (PLATFORMS[id] && PLATFORMS[id].name) || id || "";
+  }
+  var PLAT_ORDER = (BASE.sources || []).map(function(s){ return s.id; });
 
   function esc(s){
     return String(s == null ? "" : s)
@@ -60,52 +73,94 @@
   function buildModel(){
     var cats = [];
     var byId = {};
+    var legacyById = {};
+
+    function ensureUnified(id, name, opts){
+      if (byId[id]) return byId[id];
+      var o = {id:id, name:name, ready: opts.ready !== false, custom:!!opts.custom,
+               items:[], subs:[], platforms:[], count:0, legacyIds:[]};
+      byId[id] = o; cats.push(o); return o;
+    }
+
+    // One unified category per name across every platform.
     BASE.categories.forEach(function(c){
-      var o = {id:c.id, platform:c.platform||"instagram", name:c.name, ready:c.ready !== false,
-               custom:false, items:[], subs:[], count:0};
-      cats.push(o); byId[o.id] = o;
-    });
-    Object.keys(edits.cats).forEach(function(id){
-      if (!byId[id]){
-        var o = {id:id, platform:"instagram", name:edits.cats[id].name, ready:true,
-                 custom:true, items:[], subs:[], count:0};
-        cats.push(o); byId[id] = o;
+      var u = ensureUnified(c.name, c.name, {ready: c.ready !== false, custom:false});
+      if (c.ready === false) u.ready = false;
+      if (c.id){
+        legacyById[c.id] = u;
+        u.legacyIds.push(c.id);
       }
     });
+
+    Object.keys(edits.cats).forEach(function(id){
+      if (!byId[id]){
+        ensureUnified(id, edits.cats[id].name, {ready:true, custom:true});
+      }
+    });
+
+    function resolveRef(val){
+      if (!val) return null;
+      if (byId[val]) return byId[val];
+      if (legacyById[val]) return legacyById[val];
+      var i = String(val).indexOf(":");
+      if (i > 0){
+        var nm = String(val).slice(i + 1);
+        if (byId[nm]) return byId[nm];
+      }
+      for (var j=0;j<cats.length;j++) if (cats[j].name === val) return cats[j];
+      return null;
+    }
+
     BASE.categories.forEach(function(bc){
       if (!bc.items) return;
+      var baseU = legacyById[bc.id] || byId[bc.name];
+      if (!baseU) return;
       bc.items.forEach(function(it){
         if (edits.deleted[it.id]) return;
         var mv = edits.moved[it.id];
-        var target = mv ? (byId[mv.cat] || byId[bc.id]) : byId[bc.id];
+        var target = baseU;
+        if (mv){
+          target = resolveRef(mv.cat) || baseU;
+        }
         if (!target) return;
         var rec = {
           id: it.id, n: it.n, title: it.title, desc: it.desc, author: it.author,
           url: it.url, type: it.type, date: it.date, thumb: it.thumb,
           sub: mv ? (mv.sub || null) : (it.sub || null),
           moved: !!mv, baseCat: bc.id, catId: target.id, catName: target.name,
-          platform: target.platform
+          platform: bc.platform || "instagram"
         };
         target.items.push(rec);
       });
     });
+
     var all = [];
     cats.forEach(function(c){
-      c.count = c.items.length;
-      var sc = {};
+      var sc = {}, pc = {};
       c.items.forEach(function(r){
         if (r.sub) sc[r.sub] = (sc[r.sub] || 0) + 1;
+        pc[r.platform] = (pc[r.platform] || 0) + 1;
         all.push(r);
       });
+      c.count = c.items.length;
       c.subs = Object.keys(sc).map(function(k){ return {name:k, count:sc[k]}; })
         .sort(function(a,b){ return b.count - a.count; });
+      c.platforms = Object.keys(pc).map(function(k){
+        return {id:k, name:platName(k), count:pc[k]};
+      }).sort(function(a,b){
+        var ia = PLAT_ORDER.indexOf(a.id), ib = PLAT_ORDER.indexOf(b.id);
+        if (ia === -1) ia = 99;
+        if (ib === -1) ib = 99;
+        if (ia !== ib) return ia - ib;
+        return b.count - a.count;
+      });
     });
     cats.sort(function(a,b){
       if (!!a.custom !== !!b.custom) return a.custom ? 1 : -1;
       if (a.ready !== b.ready) return a.ready ? -1 : 1;
       return b.count - a.count;
     });
-    return {cats:cats, byId:byId, all:all};
+    return {cats:cats, byId:byId, legacyById:legacyById, all:all};
   }
   function rebuild(){ model = buildModel(); }
   rebuild();
@@ -295,6 +350,12 @@
     var typeLabel = r.type === "reel" ? "ريل" : (r.type === "post" ? "بوست" : (r.type === "video" ? "فيديو" : ""));
     var phName = r.author || title;
     var sel = !!state.selected[r.id];
+    var flags = '';
+    if (showCat){
+      flags += '<span class="cat-chip" title="' + esc(r.catName) + '">' + esc(r.catName) + '</span>';
+    }
+    flags += '<span class="plat-chip">' + esc(platName(r.platform)) + '</span>';
+    if (r.moved) flags += '<span class="moved-flag">منقولة</span>';
     return '<article class="card' + (w ? ' watched' : '') + (sel ? ' selected' : '') + '" data-id="' + esc(r.id) + '">' +
       '<div class="thumb' + (r.thumb ? '' : ' noimg') + '" data-cat="' + esc(r.catName) + '">' +
         '<span class="select-box"></span>' +
@@ -305,7 +366,7 @@
         '<span class="watched-flag">اتفرجت ✓</span>' +
       '</div>' +
       '<div class="card-body">' +
-        (showCat ? '<span class="cat-chip" title="' + esc(r.catName) + '">' + esc(r.catName) + (r.moved ? ' · منقولة' : '') + '</span>' : (r.moved ? '<span class="moved-flag">منقولة</span>' : '')) +
+        '<div class="card-flags">' + flags + '</div>' +
         '<h3 class="card-title">' + esc(title) + '</h3>' +
         (r.desc ? '<p class="card-desc">' + esc(r.desc) + '</p>' : '') +
         '<div class="card-foot">' +
@@ -334,8 +395,7 @@
       var nowW = !!watched[id];
       card.classList.toggle("watched", nowW);
       btn.textContent = nowW ? "اتفرجت ✓" : "اتفرجت";
-      if (state.filter !== "all" && state.view === "category") renderCategory(state.catId, true);
-      else if (state.view === "search") renderSearch(state.q, true);
+      if (onAfterWatch) onAfterWatch(id);
     });
   }
 
@@ -344,8 +404,12 @@
     document.title = "مكتبة الفيديوهات";
     var readyCats = model.cats.filter(function(c){ return c.ready; });
     var soonCats = model.cats.filter(function(c){ return !c.ready; });
+    function itemsFor(c){
+      if (state.platform === "all") return c.items;
+      return c.items.filter(function(r){ return r.platform === state.platform; });
+    }
     var shown = readyCats.filter(function(c){
-      return state.platform === "all" || c.platform === state.platform;
+      return state.platform === "all" || itemsFor(c).length > 0;
     });
     var moves = Object.keys(edits.moved).length;
     var dels = Object.keys(edits.deleted).length;
@@ -357,14 +421,26 @@
     tabs = '<button class="ptab' + (state.platform === "all" ? ' on' : '') + '" data-plat="all">كل المنصات</button>' + tabs;
 
     var folderHtml = shown.map(function(c){
-      var subs = (c.subs || []).slice(0,4).map(function(s){
-        return '<span class="sub">' + esc(s.name) + ' · ' + s.count + '</span>';
-      }).join("");
-      var w = watchedCount(c.items);
-      var prog = w > 0 ? ('اتفرجت ' + w + ' من ' + c.count) : (c.custom ? 'فئة جديدة' : 'لسه مبدءتش');
+      var items = itemsFor(c);
+      var cnt = items.length;
+      var sc = {};
+      items.forEach(function(r){ if (r.sub) sc[r.sub] = (sc[r.sub] || 0) + 1; });
+      var subs = Object.keys(sc).map(function(k){ return {name:k, count:sc[k]}; })
+        .sort(function(a,b){ return b.count - a.count; })
+        .slice(0,4).map(function(s){
+          return '<span class="sub">' + esc(s.name) + ' · ' + s.count + '</span>';
+        }).join("");
+      var plats = (state.platform === "all" && c.platforms.length > 1)
+        ? ('<div class="plats">' + c.platforms.map(function(p){
+            return '<span class="plat">' + esc(p.name) + ' · ' + p.count + '</span>';
+          }).join("") + '</div>')
+        : '';
+      var w = watchedCount(items);
+      var prog = w > 0 ? ('اتفرجت ' + w + ' من ' + cnt) : (c.custom ? 'فئة جديدة' : 'لسه مبدءتش');
       return '<a class="folder' + (c.custom ? ' custom' : '') + '" href="#/c/' + encodeURIComponent(c.id) + '">' +
         '<div class="folder-top"><div class="emoji">' + catEmoji(c.name) + '</div>' +
-        '<h3>' + esc(c.name) + '</h3><span class="count">' + c.count + ' فيديو</span></div>' +
+        '<h3>' + esc(c.name) + '</h3><span class="count">' + cnt + ' فيديو</span></div>' +
+        plats +
         (subs ? '<div class="subs">' + subs + '</div>' : '') +
         '<div class="go">' + prog + ' ←</div></a>';
     }).join("");
@@ -382,7 +458,7 @@
         '<div class="stat-row">' +
           '<span class="stat"><b>' + readyCats.length + '</b> فئة</span>' +
           '<span class="stat"><b>' + totalItems() + '</b> فيديو</span>' +
-          '<span class="stat"><b>' + BASE.total_classified + '</b> فيديو في المكتبة</span>' +
+          '<span class="stat"><b>' + (BASE.sources || []).length + '</b> منصة</span>' +
         '</div>' +
       '</section>' +
       ((moves || dels) ? '<div class="edits-box">' +
@@ -390,7 +466,9 @@
         '<button class="btn" id="homeExport">تصدير التعديلات</button>' +
         '<button class="btn danger" id="homeReset">مسح التعديلات</button>' +
       '</div>' : '') +
-      '<div class="section-title">الفئات <small>' + shown.length + ' فئة</small></div>' +
+      '<div class="section-title">الفئات <small>' + shown.length + ' فئة' +
+        (state.platform !== "all" ? (' · ' + esc(platName(state.platform)) + ' · ' + readyCats.filter(function(c){ return itemsFor(c).length > 0; }).reduce(function(a,c){ return a + itemsFor(c).length; }, 0) + ' فيديو') : '') +
+      '</small></div>' +
       '<div class="platform-tabs" id="platTabs">' + tabs + '</div>' +
       '<div class="folder-grid" id="folders">' + (folderHtml || '<div class="empty-state">مفيش فئات على المنصة دي لسه.</div>') + '</div>' +
       (soonHtml ? ('<div class="section-title">منصات لسه بتتجهز <small>' + soonCats.length + '</small></div>' +
@@ -409,23 +487,46 @@
   }
 
   function resolveCat(val){
-    if (model.byId[val]) return model.byId[val];
-    var legacy = "ig:" + val;
-    if (model.byId[legacy]) return model.byId[legacy];
-    for (var i=0;i<model.cats.length;i++) if (model.cats[i].name === val && model.cats[i].ready) return model.cats[i];
+    if (val == null) return null;
+    val = String(val);
+    if (model.byId[val]) return {cat: model.byId[val], platform:"all"};
+    if (model.legacyById[val]){
+      var pre = val.slice(0, val.indexOf(":"));
+      return {cat: model.legacyById[val], platform: PREFIX_TO_PLATFORM[pre] || "all"};
+    }
+    var ci = val.indexOf(":");
+    if (ci > 0){
+      var nm = val.slice(ci + 1);
+      if (model.byId[nm]){
+        return {cat: model.byId[nm], platform: PREFIX_TO_PLATFORM[val.slice(0, ci)] || "all"};
+      }
+    }
+    for (var i=0;i<model.cats.length;i++){
+      if (model.cats[i].name === val) return {cat: model.cats[i], platform:"all"};
+    }
     return null;
   }
 
   function renderCategory(catVal, keepState){
     state.view = "category";
-    var cat = resolveCat(catVal);
-    if (!cat || !cat.ready){
+    var res = resolveCat(catVal);
+    if (!res || !res.cat.ready){
       app.innerHTML = '<a class="back" href="#/">→ رجوع للفئات</a><p>الفئة دي مش موجودة.</p>';
       return;
     }
+    var cat = res.cat;
     state.catId = cat.id;
     document.title = cat.name + " — مكتبة الفيديوهات";
-    if (!keepState){ state.searchText = ""; state.filter = "all"; state.sub = "all"; }
+    if (!keepState){
+      state.searchText = ""; state.filter = "all"; state.sub = "all";
+      state.catPlatform = res.platform || "all";
+      if (state.catPlatform !== "all" && !cat.platforms.some(function(p){ return p.id === state.catPlatform; })){
+        state.catPlatform = "all";
+      }
+    }
+    if (state.catPlatform !== "all" && !cat.platforms.some(function(p){ return p.id === state.catPlatform; })){
+      state.catPlatform = "all";
+    }
 
     var hasSubs = cat.subs && cat.subs.length > 0;
     var subChips = hasSubs ? ('<div class="chips sub-row" id="subChips">' +
@@ -435,11 +536,18 @@
             esc(s.name) + ' · ' + s.count + '</button>';
         }).join("") + '</div>') : '';
 
+    var platChips = '<div class="chips plat-row" id="platChips">' +
+      '<button class="chip' + (state.catPlatform === "all" ? " on" : "") + '" data-cplat="all">كل المنصات · ' + cat.count + '</button>' +
+      cat.platforms.map(function(p){
+        return '<button class="chip' + (state.catPlatform === p.id ? " on" : "") + '" data-cplat="' + esc(p.id) + '">' +
+          esc(p.name) + ' · ' + p.count + '</button>';
+      }).join("") + '</div>';
+
     app.innerHTML =
       '<a class="back" href="#/">→ الفئات</a>' +
       '<div class="cat-head">' +
         '<h1>' + catEmoji(cat.name) + ' ' + esc(cat.name) + (cat.custom ? ' <span class="moved-flag">فئة جديدة</span>' : '') + '</h1>' +
-        '<div class="meta">' + cat.count + ' فيديو · مرقمين بالترتيب' + (hasSubs ? (' · ' + cat.subs.length + ' فئة فرعية') : '') + '</div>' +
+        '<div class="meta">' + cat.count + ' فيديو · ' + cat.platforms.length + ' منصة · مرقمين بالترتيب' + (hasSubs ? (' · ' + cat.subs.length + ' فئة فرعية') : '') + '</div>' +
       '</div>' +
       '<div class="progress-row">' +
         '<div class="progress"><i id="bar" style="width:0%"></i></div>' +
@@ -455,12 +563,18 @@
         '<button class="btn' + (state.selectMode ? " on" : "") + '" id="btnSelect">' + (state.selectMode ? 'إنهاء التحديد' : 'تحديد متعدد') + '</button>' +
         '<button class="btn" id="btnExport">تصدير التعديلات</button>' +
       '</div>' +
+      platChips +
       subChips +
       '<div class="grid" id="grid"></div>';
 
+    function scopeItems(){
+      if (state.catPlatform === "all") return cat.items;
+      return cat.items.filter(function(r){ return r.platform === state.catPlatform; });
+    }
     function filtered(){
       var q = (state.searchText || "").trim().toLowerCase();
       return cat.items.filter(function(r){
+        if (state.catPlatform !== "all" && r.platform !== state.catPlatform) return false;
         if (state.filter === "watched" && !watched[r.id]) return false;
         if (state.filter === "unwatched" && watched[r.id]) return false;
         if (state.sub !== "all" && (r.sub || "") !== state.sub) return false;
@@ -471,6 +585,17 @@
         return true;
       });
     }
+    function updateProgress(){
+      var scope = scopeItems();
+      var w = watchedCount(scope);
+      var total = scope.length;
+      var pct = total ? Math.round(w * 100 / total) : 0;
+      var bar = document.getElementById("bar");
+      if (bar) bar.style.width = pct + "%";
+      var lbl = document.getElementById("progLabel");
+      if (lbl) lbl.innerHTML = '<b>اتفرجت ' + w + '</b> من ' + total + ' · ' + pct + '%' +
+        (state.catPlatform !== "all" ? (' · ' + esc(platName(state.catPlatform))) : '');
+    }
     function paint(){
       var list = filtered();
       var grid = document.getElementById("grid");
@@ -479,16 +604,19 @@
       } else {
         grid.innerHTML = list.map(function(r){ return cardHtml(r, false); }).join("");
       }
-      var w = watchedCount(cat.items);
-      var pct = cat.count ? Math.round(w * 100 / cat.count) : 0;
-      document.getElementById("bar").style.width = pct + "%";
-      document.getElementById("progLabel").innerHTML = '<b>اتفرجت ' + w + '</b> من ' + cat.count + ' · ' + pct + '%';
+      updateProgress();
     }
     var searchEl = document.getElementById("search");
     searchEl.addEventListener("input", function(){ state.searchText = searchEl.value; paint(); });
     document.getElementById("filterChips").addEventListener("click", function(e){
       var b = e.target.closest("button[data-filter]"); if (!b) return;
       state.filter = b.getAttribute("data-filter");
+      this.querySelectorAll(".chip").forEach(function(c){ c.classList.remove("on"); });
+      b.classList.add("on"); paint();
+    });
+    document.getElementById("platChips").addEventListener("click", function(e){
+      var b = e.target.closest("button[data-cplat]"); if (!b) return;
+      state.catPlatform = b.getAttribute("data-cplat");
       this.querySelectorAll(".chip").forEach(function(c){ c.classList.remove("on"); });
       b.classList.add("on"); paint();
     });
@@ -501,7 +629,10 @@
     });
     document.getElementById("btnSelect").onclick = function(){ setSelectMode(!state.selectMode); };
     document.getElementById("btnExport").onclick = exportEdits;
-    bindGrid(document.getElementById("grid"));
+    bindGrid(document.getElementById("grid"), function(){
+      if (state.filter !== "all") paint();
+      else updateProgress();
+    });
     paint();
   }
 

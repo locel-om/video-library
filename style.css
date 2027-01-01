@@ -271,3 +271,17 @@ body.select-mode .card a, body.select-mode .card button{pointer-events:none}
   .topbar-in{gap:8px}
   .brand{font-size:17px}
 }
+
+/* unified categories + per-category platform filter */
+.folder .plats{display:flex;flex-wrap:wrap;gap:5px}
+.folder .plat{
+  font-size:10.5px;color:var(--accent);background:var(--accent-soft);
+  border-radius:999px;padding:1px 8px;font-weight:600;
+}
+.plat-row{margin:8px 0 2px}
+.plat-row .chip{font-weight:600}
+.card-flags{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.plat-chip{
+  display:inline-block;font-size:10px;font-weight:600;color:var(--muted);
+  background:#f3f2ee;border-radius:999px;padding:1px 8px;white-space:nowrap;
+}
