@@ -25,6 +25,19 @@ for i, n in enumerate(ordered):
         break
     assign[n] = (cats_names[raw[2 * i]], subs_names[raw[2 * i + 1]])
 
+# Manual review overrides: review/pending_ent.json carries per-item category moves
+# from the sheet-by-sheet review ({"changes": {"<n>": "<category>"}}).
+OVERRIDE = set()
+try:
+    _pend = json.load(open('review/pending_ent.json', encoding='utf-8'))
+    for _k, _v in (_pend.get('changes') or {}).items():
+        _n = int(_k)
+        assign[_n] = (_v, 'عام')
+        OVERRIDE.add(_n)
+    print('pending overrides', len(OVERRIDE))
+except Exception as _e:
+    print('pending skip', _e)
+
 PREFIX = {
     'اقتباسات': 'اقتباس', 'الأنمي': 'لقطة أنمي', 'الأغاني': 'مقطع غنائي', 'المهرجانات': 'مهرجان',
     'فيديوهات حزينة': 'فيديو حزين', 'الترفيه': 'فيديو ترفيهي', 'الدين': 'مقطع ديني',
@@ -57,11 +70,28 @@ ID_PREFIX = {'instagram': 'ig', 'tiktok': 'tt', 'facebook': 'fb', 'youtube': 'yt
 CLEAN_RX = re.compile(r'https?://\S+|#\S+|@[\w.]+')
 EMOJI_RX = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]+')
 
+GEN_START = ('بوست من', 'ريل من', 'فيديو من', 'بروفايل:', 'فيديو ترفيهي من', 'اقتباس من')
+
 
 def meaningful(s):
     s = CLEAN_RX.sub(' ', s or '')
     s = EMOJI_RX.sub('', s)
     return len(re.findall(r'[\u0600-\u06FFA-Za-z0-9]', s)) >= 6
+
+
+def generic_title(it):
+    t = (it.get('title') or '').strip()
+    return any(t.startswith(p) for p in GEN_START)
+
+
+def fill_generated(it, cat, sub):
+    au = (it.get('author') or '').strip()
+    pref = PREFIX.get(cat, 'فيديو من نوع ' + cat)
+    it['title'] = (pref + ' من ' + au) if au else pref
+    extra = (' — النوع: ' + sub) if sub != 'عام' else ''
+    who = ('حساب ' + au) if au else 'حساب محفوظ'
+    it['desc'] = 'مقطع مصنّف ضمن «%s»%s من %s على %s. الفيديو من غير كابشن في التصدير.' % (
+        cat, extra, who, PLAT_AR.get(it['platform'], ''))
 
 
 out_items = []
@@ -76,16 +106,12 @@ for n, it in items.items():
     elif plat in ('instagram', 'tiktok'):
         t = (it.get('title') or '').strip()
         d = (it.get('desc') or '').strip()
-        need = (not t) or t.startswith(('بوست من', 'ريل من', 'فيديو من', 'بروفايل:')) or (not d) \
+        need = (not t) or generic_title(it) or (not d) \
             or d.startswith(('بدون كابشن', 'بدون وصف')) or not meaningful(d)
+        if n in OVERRIDE and generic_title(it):
+            need = True
         if need:
-            au = (it.get('author') or '').strip()
-            pref = PREFIX.get(cat, 'فيديو من نوع ' + cat)
-            it['title'] = (pref + ' من ' + au) if au else pref
-            extra = (' — النوع: ' + sub) if sub != 'عام' else ''
-            who = ('حساب ' + au) if au else 'حساب محفوظ'
-            it['desc'] = 'مقطع مصنّف ضمن «%s»%s من %s على %s. الفيديو من غير كابشن في التصدير.' % (
-                cat, extra, who, PLAT_AR.get(plat, ''))
+            fill_generated(it, cat, sub)
     out_items.append(it)
 
 categories = []
@@ -104,7 +130,7 @@ for plat in PLAT_ORDER:
         categories.append({
             'id': '%s:%s' % (ID_PREFIX[plat], cname),
             'platform': plat, 'name': cname, 'count': len(ci), 'ready': True,
-            'subs': [], 'items': [{
+            'subs': [], 'items': Y{
                 'id': it['id'], 'n': it['n'], 'title': it.get('title') or '',
                 'desc': it.get('desc') or '', 'author': it.get('author') or '',
                 'url': it.get('url') or '', 'type': it.get('type') or 'video',
