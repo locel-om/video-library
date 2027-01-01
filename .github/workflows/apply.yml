@@ -28,8 +28,20 @@ jobs:
               open(p,'wb').write(base64.b64encode(d))
               print('converted binary to base64 text')
           PY
+      - name: Patch prefix map
+        run: |
+          python3 - <<'PY'
+          p='tools/apply_assign.py'
+          s=open(p,encoding='utf-8').read()
+          if "'نسوان جامده'" not in s:
+              s=s.replace("'أخرى': 'فيديو',", "'أخرى': 'فيديو', 'نسوان جامده': 'فيديو',")
+              open(p,'w',encoding='utf-8').write(s)
+              print('patched prefix map')
+          PY
       - name: Apply assignment
         run: python3 tools/apply_assign.py
+      - name: Refresh generated descriptions
+        run: python3 tools/fix_desc.py
       - name: Bump cache version
         run: |
           python3 - <<'PY'
