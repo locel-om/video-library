@@ -130,7 +130,7 @@ for plat in PLAT_ORDER:
         categories.append({
             'id': '%s:%s' % (ID_PREFIX[plat], cname),
             'platform': plat, 'name': cname, 'count': len(ci), 'ready': True,
-            'subs': [], 'items': Y{
+            'subs': [], 'items': [[
                 'id': it['id'], 'n': it['n'], 'title': it.get('title') or '',
                 'desc': it.get('desc') or '', 'author': it.get('author') or '',
                 'url': it.get('url') or '', 'type': it.get('type') or 'video',
