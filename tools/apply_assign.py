@@ -25,8 +25,7 @@ for i, n in enumerate(ordered):
         break
     assign[n] = (cats_names[raw[2 * i]], subs_names[raw[2 * i + 1]])
 
-# Manual review overrides: review/pending_ent.json carries per-item category moves
-# from the sheet-by-sheet review ({"changes": {"<n>": "<category>"}}).
+# Manual review overrides: review/pending_ent.json carries per-item category moves.
 OVERRIDE = set()
 try:
     _pend = json.load(open('review/pending_ent.json', encoding='utf-8'))
@@ -130,7 +129,7 @@ for plat in PLAT_ORDER:
         categories.append({
             'id': '%s:%s' % (ID_PREFIX[plat], cname),
             'platform': plat, 'name': cname, 'count': len(ci), 'ready': True,
-            'subs': [], 'items': [[
+            'subs': [], 'items': [{
                 'id': it['id'], 'n': it['n'], 'title': it.get('title') or '',
                 'desc': it.get('desc') or '', 'author': it.get('author') or '',
                 'url': it.get('url') or '', 'type': it.get('type') or 'video',
