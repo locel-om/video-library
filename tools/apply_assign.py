@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Apply the v2 reclassification assignment (review/assign.b64) to data/videos.json,
-regenerate data.js and update the footer in index.html."""
-import json, base64, zlib, re, collections
+"""Apply the reclassification edits to data/videos.json, regenerate data.js, update the
+footer in index.html and write data/summary.json.
 
-b64 = open('review/assign.b64', encoding='utf-8').read().strip()
-payload = json.loads(zlib.decompress(base64.b64decode(b64)).decode('utf-8'))
-cats_names = payload['cats']
-subs_names = payload['subs']
-raw = base64.b64decode(payload['seq'])
-TD = {int(k): v for k, v in payload.get('td', {}).items()}
+The base assignment is the cat/sub already stored on each item in data/videos.json.
+Layers applied in order: base -> review/changes_*.txt -> review/pending_ent.json
+  changes_*.txt  : lines "category|subcategory|n,n,n"
+  pending_ent.json: {"changes": {n: "category" | {"cat": ..., "sub": ...}}}
+"""
+import json, base64, zlib, re, glob, os, collections
+
 lib = json.load(open('data/videos.json', encoding='utf-8'))
 
 items = {}
@@ -16,22 +16,46 @@ for c in lib['categories']:
     for it in c['items']:
         it = dict(it)
         it['platform'] = c['platform']
+        it['cat'] = c['name']
         items[it['n']] = it
 
 ordered = sorted(items.keys())
+# Base = current assignment carried in data/videos.json; review/changes_*.txt and
+# review/pending_ent.json are applied on top as incremental moves.
 assign = {}
-for i, n in enumerate(ordered):
-    if 2 * i + 1 >= len(raw):
-        break
-    assign[n] = (cats_names[raw[2 * i]], subs_names[raw[2 * i + 1]])
+for n in ordered:
+    assign[n] = (items[n].get('cat') or 'أخرى', items[n].get('sub') or 'عام')
+TD = {}
 
-# Manual review overrides: review/pending_ent.json carries per-item category moves.
+# Compact review change files: review/changes_*.txt, lines "category|subcategory|n,n,n".
+CHANGED = set()
+for _p in sorted(glob.glob(os.path.join('review', 'changes_*.txt'))):
+    _cnt = 0
+    for _line in open(_p, encoding='utf-8'):
+        _line = _line.strip()
+        if not _line or _line.startswith('#'):
+            continue
+        _cat, _sub, _ns = _line.split('|', 2)
+        for _n in _ns.split(','):
+            _n = _n.strip()
+            if _n:
+                assign[int(_n)] = (_cat.strip(), (_sub.strip() or 'عام'))
+                CHANGED.add(int(_n))
+                _cnt += 1
+    print('changes file', _p, _cnt)
+
+# Manual review overrides: review/pending_ent.json carries per-item category/sub moves.
 OVERRIDE = set()
 try:
     _pend = json.load(open('review/pending_ent.json', encoding='utf-8'))
     for _k, _v in (_pend.get('changes') or {}).items():
         _n = int(_k)
-        assign[_n] = (_v, 'عام')
+        if isinstance(_v, dict):
+            _c = _v.get('cat') or assign.get(_n, ('أخرى', 'عام'))[0]
+            _s = _v.get('sub') or 'عام'
+        else:
+            _c, _s = _v, 'عام'
+        assign[_n] = (_c, _s)
         OVERRIDE.add(_n)
     print('pending overrides', len(OVERRIDE))
 except Exception as _e:
@@ -97,6 +121,7 @@ out_items = []
 for n, it in items.items():
     it = dict(it)
     cat, sub = assign.get(n, ('أخرى', 'عام'))
+    sub = (sub or 'عام').strip() or 'عام'
     plat = it['platform']
     it['cat'] = cat
     it['sub'] = sub
@@ -126,10 +151,12 @@ for plat in PLAT_ORDER:
     for cname in names:
         ci = [it for it in its if it['cat'] == cname]
         ci.sort(key=lambda x: (x.get('date') or ''), reverse=True)
+        sc = collections.Counter(it.get('sub') or 'عام' for it in ci)
         categories.append({
             'id': '%s:%s' % (ID_PREFIX[plat], cname),
             'platform': plat, 'name': cname, 'count': len(ci), 'ready': True,
-            'subs': [], 'items': [{
+            'subs': [{'name': k, 'count': v} for k, v in sc.most_common()],
+            'items': [{
                 'id': it['id'], 'n': it['n'], 'title': it.get('title') or '',
                 'desc': it.get('desc') or '', 'author': it.get('author') or '',
                 'url': it.get('url') or '', 'type': it.get('type') or 'video',
@@ -147,9 +174,9 @@ with open('data.js', 'w', encoding='utf-8') as f:
     json.dump(newlib, f, ensure_ascii=False, separators=(',', ':'))
     f.write(';\n')
 
+total_cats = sum(s['categories'] for s in sources)
 try:
     html = open('index.html', encoding='utf-8').read()
-    total_cats = sum(s['categories'] for s in sources)
     parts = [s['name'] + ' ' + format(s['count'], ',') for s in sources]
     foot = 'مكتبة الفيديوهات · %s فيديو في %s فئة · %s' % (
         format(len(out_items), ','), total_cats, ' · '.join(parts))
@@ -158,5 +185,22 @@ try:
         open('index.html', 'w', encoding='utf-8').write(html)
 except Exception as e:
     print('footer skip', e)
+
+# Small summary file for quick verification of categories and subcategories.
+summary = {'total': len(out_items), 'categories': total_cats,
+           'platforms': {s['id']: {'count': s['count'], 'categories': s['categories']} for s in sources},
+           'top': {}, 'all': {}, 'songs': {}}
+for plat in PLAT_ORDER:
+    sc = collections.Counter(it['cat'] for it in out_items if it['platform'] == plat)
+    summary['top'][plat] = dict(sc.most_common(12))
+    summary['all'][plat] = dict(sc.most_common())
+for plat in PLAT_ORDER:
+    ci = [it for it in out_items if it['platform'] == plat and it['cat'] == 'الأغاني']
+    if not ci:
+        continue
+    sc = collections.Counter((it.get('sub') or 'عام') for it in ci)
+    summary['songs'][plat] = {'total': len(ci), 'artists': len(sc),
+                              'list': dict(sc.most_common(200))}
+json.dump(summary, open('data/summary.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 print('done', len(out_items), 'items,', len(categories), 'categories')

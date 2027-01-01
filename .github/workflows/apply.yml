@@ -47,8 +47,8 @@ jobs:
         run: |
           git config user.name "Pally"
           git config user.email "pally@users.noreply.github.com"
-          git add data/videos.json data.js index.html review/assign.b64
-          git commit -m "Reclassify video library (batch: quotes review)" || echo "no changes"
+          git add data/videos.json data.js index.html data/summary.json review/assign.b64
+          git commit -m "Reclassify video library" || echo "no changes"
           ok=0
           for i in 1 2 3 4 5 6 7 8; do
             if git pull --rebase --autostash origin main && git push; then ok=1; break; fi
